@@ -387,6 +387,8 @@
       <button type="button" class="icon-btn" id="btnCloseColors" aria-label="닫기">✕</button>
     </div>
     <div id="photoSettingsRow" class="field"></div>
+    <div id="calSyncRow" class="field"></div>
+    <input type="file" id="icsInput" accept=".ics,text/calendar" class="sr-only">
     <div id="themeRow" class="field"></div>
     <div id="colorRows" style="display:grid; gap:14px;"></div>
     <div class="sheet-actions">
@@ -710,9 +712,17 @@
 
   function exportDayIcs() {
     const dayEvents = eventsCache.filter(e => e.date === selectedDate);
-    if (dayEvents.length === 0) return;
+    downloadIcs(dayEvents, `schedule-${selectedDate}.ics`);
+  }
+
+  function exportAllIcs() {
+    downloadIcs(eventsCache, "couple-calendar-all.ics");
+  }
+
+  function downloadIcs(list, filename) {
+    if (!list || list.length === 0) return;
     const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//MinjunJiwon//CoupleCalendar//KO"];
-    for (const ev of dayEvents) {
+    for (const ev of list) {
       const ymd = ev.date.replace(/-/g, "");
       const hm = (ev.time || "09:00").replace(":", "") + "00";
       lines.push("BEGIN:VEVENT");
@@ -726,8 +736,33 @@
     const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `schedule-${selectedDate}.ics`;
+    a.download = filename;
     a.click();
+  }
+
+  function parseIcsEvents(text) {
+    const unfolded = text.replace(/\r?\n[ \t]/g, "");
+    const blocks = unfolded.split("BEGIN:VEVENT").slice(1);
+    const out = [];
+    for (const b of blocks) {
+      const body = b.split("END:VEVENT")[0] || "";
+      const getField = (name) => {
+        const m = body.match(new RegExp(`^${name}(?:;[^:]*)?:(.*)$`, "m"));
+        return m ? m[1].trim() : "";
+      };
+      const summary = getField("SUMMARY").replace(/\\n/g, " ").replace(/\\,/g, ",");
+      const dtstart = getField("DTSTART");
+      const desc = getField("DESCRIPTION").replace(/\\n/g, " ").replace(/\\,/g, ",");
+      const loc = getField("LOCATION").replace(/\\,/g, ",");
+      const dm = dtstart.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/);
+      if (!summary || !dm) continue;
+      const date = `${dm[1]}-${dm[2]}-${dm[3]}`;
+      const time = dm[4] && dm[5] ? `${dm[4]}:${dm[5]}` : "";
+      const memo = [loc, desc].filter(Boolean).join(" · ").slice(0, 180);
+      const id = "ics_" + date + "_" + Math.random().toString(36).slice(2, 8);
+      out.push({ id, title: summary.slice(0, 60), date, time, memo, who: "both" });
+    }
+    return out;
   }
 
   function openModal(ev = null) {
@@ -787,6 +822,28 @@
     });
     photoGrid.appendChild(fitB);
     photoWrap.appendChild(photoGrid);
+
+    const syncWrap = document.getElementById("calSyncRow");
+    syncWrap.textContent = "";
+    const syncLbl = document.createElement("label");
+    syncLbl.textContent = "다른 캘린더 연동 (.ics)";
+    syncWrap.appendChild(syncLbl);
+
+    const syncGrid = document.createElement("div");
+    syncGrid.style.cssText = "display:grid; grid-template-columns:repeat(2, 1fr); gap:8px;";
+
+    const impBtn = document.createElement("button");
+    impBtn.type = "button"; impBtn.className = "who-btn"; impBtn.style.fontSize = "13px";
+    impBtn.textContent = "가져오기 (.ics)";
+    impBtn.addEventListener("click", () => document.getElementById("icsInput").click());
+    syncGrid.appendChild(impBtn);
+
+    const expBtn = document.createElement("button");
+    expBtn.type = "button"; expBtn.className = "who-btn"; expBtn.style.fontSize = "13px";
+    expBtn.textContent = "전체 내보내기";
+    expBtn.addEventListener("click", exportAllIcs);
+    syncGrid.appendChild(expBtn);
+    syncWrap.appendChild(syncGrid);
 
     const themeWrap = document.getElementById("themeRow");
     themeWrap.textContent = "";
@@ -962,6 +1019,25 @@
     e.target.value = "";
     activePhotoIdx = 0;
     await syncFromServer();
+  });
+
+  document.getElementById("icsInput").addEventListener("change", async (e) => {
+    const file = (e.target.files || [])[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const parsed = parseIcsEvents(text);
+      if (parsed.length > 0) {
+        await sbFetch("couple_events", {
+          method: "POST",
+          headers: { "Prefer": "resolution=merge-duplicates" },
+          body: JSON.stringify(parsed)
+        });
+        await syncFromServer();
+      }
+    } catch (err) { console.error(err); }
+    e.target.value = "";
+    document.getElementById("colorModal").classList.remove("open");
   });
 
   document.getElementById("btnCloseLightbox").addEventListener("click", () => document.getElementById("lightbox").classList.remove("open"));
