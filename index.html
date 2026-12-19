@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="우리 캘린더">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>민준 · 지원 공유 캘린더</title>
+<style>
+  :root {
+    --bg: #F7F3EC;
+    --surface: #FFFDF9;
+    --surface-2: #EFE9DF;
+    --ink: #2B2521;
+    --ink-2: #766B62;
+    --ink-3: #A69A8F;
+    --line: #E6DDD1;
+    --both: #C47B5B;
+    --minjun: #4F7D63;
+    --jiwon: #D49B4B;
+    --danger: #C24B42;
+    --shadow: 0 6px 24px rgba(43, 37, 33, 0.06);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #181512;
+      --surface: #231F1B;
+      --surface-2: #2E2924;
+      --ink: #F3ECE4;
+      --ink-2: #B8ACA0;
+      --ink-3: #7E7368;
+      --line: #36302A;
+      --both: #D88C6A;
+      --minjun: #6AA080;
+      --jiwon: #E2AE60;
+      --danger: #E06A61;
+      --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    }
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+    line-height: 1.45; min-height: 100%;
+  }
+
+  .app {
+    max-width: 520px;
+    margin: 0 auto;
+    padding: calc(10px + env(safe-area-inset-top)) 14px calc(22px + env(safe-area-inset-bottom));
+    display: grid;
+    gap: 10px;
+  }
+
+  @media (min-width: 780px) {
+    .app {
+      max-width: 860px;
+      grid-template-columns: 360px 1fr;
+      align-items: start;
+      padding-top: 24px;
+      gap: 20px;
+    }
+  }
+
+  .album-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 8px;
+    box-shadow: var(--shadow);
+  }
+
+  .album-stage {
+    position: relative;
+    width: 100%;
+    height: clamp(185px, 28vh, 260px);
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--surface-2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  @media (min-width: 780px) {
+    .album-stage { height: auto; aspect-ratio: 4 / 3; }
+  }
+
+  .album-empty {
+    text-align: center; padding: 20px; cursor: pointer;
+    width: 100%; height: 100%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    color: var(--ink-2); background: none; border: none; font: inherit;
+  }
+
+  .album-empty strong { color: var(--ink); font-size: 16px; font-weight: 600; }
+  .album-empty span { font-size: 13px; color: var(--ink-2); }
+
+  .album-track {
+    display: flex; width: 100%; height: 100%;
+    overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth;
+    -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  }
+  .album-track::-webkit-scrollbar { display: none; }
+
+  .album-slide { flex: 0 0 100%; width: 100%; height: 100%; scroll-snap-align: start; }
+
+  .album-grid { display: grid; width: 100%; height: 100%; gap: 4px; overflow: hidden; }
+  .album-grid.cols-2 { grid-template-columns: repeat(2, 1fr); }
+  .album-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+  .album-grid-item { width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; border-radius: 8px; }
+
+  .album-img { width: 100%; height: 100%; object-fit: contain; display: block; cursor: pointer; }
+  .album-img.cover { object-fit: cover; }
+
+  .album-overlay {
+    position: absolute; inset: auto 10px 10px 10px;
+    display: flex; align-items: center; justify-content: center; pointer-events: none;
+  }
+
+  .album-dots {
+    display: flex; gap: 5px;
+    background: rgba(24, 21, 18, 0.45); backdrop-filter: blur(6px);
+    padding: 5px 9px; border-radius: 999px; pointer-events: auto;
+  }
+
+  .album-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.45); border: none; padding: 0; cursor: pointer;
+  }
+  .album-dot.active { background: #FFFFFF; transform: scale(1.2); }
+
+  .btn-pill {
+    min-height: 38px; padding: 0 14px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .btn-pill:active { transform: scale(0.96); background: var(--surface-2); }
+  .btn-pill.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+  .btn-pill.danger { color: var(--danger); border-color: rgba(194, 75, 66, 0.35); }
+
+  .cal-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 14px 12px 12px;
+    box-shadow: var(--shadow);
+  }
+
+  .cal-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    padding: 0 6px 10px; border-bottom: 1px solid var(--line); margin-bottom: 8px;
+  }
+
+  .cal-month-wrap { display: flex; align-items: baseline; gap: 8px; }
+  .cal-month {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 26px; font-weight: 600; letter-spacing: -0.02em; margin: 0; line-height: 1.1;
+  }
+  .cal-year { font-size: 14px; color: var(--ink-2); font-weight: 500; }
+
+  .cal-arrows { display: flex; gap: 2px; align-items: center; }
+
+  .icon-btn {
+    width: 38px; height: 38px; border-radius: 50%;
+    border: 1px solid transparent; background: transparent; color: var(--ink);
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    font: inherit;
+  }
+  .icon-btn:active { background: var(--surface-2); }
+
+  .weekdays {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    text-align: center; font-size: 11px; font-weight: 600;
+    color: var(--ink-3); letter-spacing: 0.04em; margin-bottom: 6px;
+  }
+
+  .days-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+
+  .day-cell {
+    min-height: 44px; border: none; background: transparent; color: var(--ink);
+    border-radius: 10px; padding: 3px 2px;
+    display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px;
+    cursor: pointer; font: inherit;
+  }
+  .day-cell:active:not(.empty) { background: var(--surface-2); }
+  .day-cell.empty { cursor: default; }
+
+  .day-num {
+    width: 30px; height: 30px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 500;
+  }
+  .day-cell.sun .day-num { color: var(--both); }
+  .day-cell.today .day-num { border: 1.5px solid var(--both); font-weight: 700; }
+  .day-cell.selected .day-num { background: var(--ink); color: var(--surface); font-weight: 600; }
+
+  .dots-row { display: flex; gap: 3px; height: 6px; align-items: center; justify-content: center; }
+  .dot { width: 5px; height: 5px; border-radius: 50%; display: inline-block; }
+  .dot.both { background: var(--both); }
+  .dot.minjun { background: var(--minjun); }
+  .dot.jiwon { background: var(--jiwon); }
+
+  .toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
+  }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filter-chip {
+    min-height: 36px; padding: 0 11px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink-2);
+    font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .filter-chip.active { background: var(--surface-2); color: var(--ink); border-color: var(--ink-3); font-weight: 600; }
+
+  .backdrop {
+    position: fixed; inset: 0; background: rgba(20, 17, 14, 0.5); backdrop-filter: blur(3px);
+    display: none; align-items: flex-end; justify-content: center; z-index: 50; padding: 12px;
+  }
+  .backdrop.open { display: flex; }
+  @media (min-width: 600px) { .backdrop { align-items: center; } }
+
+  .sheet {
+    width: 100%; max-width: 440px; max-height: 84vh; overflow-y: auto;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 22px;
+    padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25); display: grid; gap: 14px;
+  }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; }
+  .sheet-title { font-size: 18px; font-weight: 700; margin: 0; }
+
+  .event-list { display: grid; gap: 8px; }
+  .event-item {
+    display: flex; align-items: flex-start; gap: 10px; padding: 12px;
+    border-radius: 14px; background: var(--bg); border: 1px solid var(--line);
+    cursor: pointer; text-align: left; width: 100%; font: inherit; color: inherit;
+  }
+  .event-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex-shrink: 0; }
+  .event-body { flex: 1; min-width: 0; }
+  .event-title { font-size: 15px; font-weight: 600; color: var(--ink); word-break: keep-all; }
+  .event-meta { font-size: 13px; color: var(--ink-2); margin-top: 2px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .agenda-empty { padding: 18px 8px; text-align: center; color: var(--ink-2); font-size: 14px; }
+
+  .field { display: grid; gap: 6px; }
+  .field label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .field input {
+    width: 100%; min-height: 44px; padding: 10px 12px;
+    border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+    font: inherit; font-size: 15px;
+  }
+
+  .who-group { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .who-btn {
+    min-height: 42px; border-radius: 12px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; font-weight: 500;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  }
+  .who-btn.active { border-color: var(--ink); background: var(--surface-2); font-weight: 700; }
+
+  .sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+  .lightbox {
+    position: fixed; inset: 0; background: rgba(12, 10, 9, 0.94);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 60; padding: 20px; gap: 14px;
+  }
+  .lightbox.open { display: flex; }
+  .lightbox img { max-width: 100%; max-height: 76vh; border-radius: 14px; object-fit: contain; }
+  .lightbox-actions { display: flex; gap: 10px; }
+
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+</style>
+</head>
+<body>
+<div class="app">
+  <section class="album-card" aria-label="커플 포토앨범">
+    <div class="album-stage" id="albumStage"></div>
+    <input type="file" id="photoInput" accept="image/*" multiple class="sr-only">
+  </section>
+
+  <section class="cal-card" aria-label="월간 캘린더">
+    <div class="cal-head">
+      <div class="cal-month-wrap">
+        <h1 class="cal-month" id="calMonth">December</h1>
+        <span class="cal-year" id="calYear">2026</span>
+      </div>
+      <div class="cal-arrows">
+        <button type="button" class="icon-btn" id="btnColors" aria-label="설정">⚙️</button>
+        <button type="button" class="icon-btn" id="btnPrevMonth" aria-label="이전 달">‹</button>
+        <button type="button" class="icon-btn" id="btnToday" style="width:auto; padding:0 10px; border-radius:999px; font-size:13px; font-weight:600;">오늘</button>
+        <button type="button" class="icon-btn" id="btnNextMonth" aria-label="다음 달">›</button>
+      </div>
+    </div>
+
+    <div class="weekdays">
+      <div>SUN</div><div>MON</div><div>TUE</div><div>WED</div><div>THU</div><div>FRI</div><div>SAT</div>
+    </div>
+    <div class="days-grid" id="daysGrid"></div>
+
+    <div class="toolbar">
+      <div class="filters" id="filterRow">
+        <button type="button" class="filter-chip active" data-filter="all">전체</button>
+        <button type="button" class="filter-chip" data-filter="both"><span class="dot both"></span>같이</button>
+        <button type="button" class="filter-chip" data-filter="minjun"><span class="dot minjun"></span>민준</button>
+        <button type="button" class="filter-chip" data-filter="jiwon"><span class="dot jiwon"></span>지원</button>
+      </div>
+      <button type="button" class="btn-pill primary" id="btnAddEvent">+ 일정</button>
+    </div>
+  </section>
+</div>
+
+<!-- Day Agenda Sheet -->
+<div class="backdrop" id="agendaModal" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h2 class="sheet-title" id="agendaDate">12월 20일 일요일</h2>
+      <button type="button" class="icon-btn" id="btnCloseAgenda" aria-label="닫기">✕</button>
+    </div>
+    <div class="event-list" id="eventList"></div>
+    <div class="sheet-actions">
+      <button type="button" class="btn-pill" id="btnExportIcs">아이폰 캘린더 저장</button>
+      <button type="button" class="btn-pill primary" id="btnAddOnDay" style="flex:1; justify-content:center;">+ 이 날 일정 추가</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit Event Sheet -->
+<div class="backdrop" id="eventModal" role="dialog" aria-modal="true">
+  <form class="sheet" id="eventForm">
+    <div class="sheet-head">
+      <h3 class="sheet-title" id="sheetTitle">새 일정 추가</h3>
+      <button type="button" class="icon-btn" id="btnCloseModal" aria-label="닫기">✕</button>
+    </div>
+
+    <div class="field">
+      <label for="fTitle">일정</label>
+      <input id="fTitle" type="text" required maxlength="60" placeholder="예: 와쇼쿠 시미즈 저녁">
+    </div>
+
+    <div class="field">
+      <label>누구 일정인가요</label>
+      <div class="who-group" id="whoGroup">
+        <button type="button" class="who-btn active" data-who="both"><span class="dot both"></span>같이</button>
+        <button type="button" class="who-btn" data-who="minjun"><span class="dot minjun"></span>민준</button>
+        <button type="button" class="who-btn" data-who="jiwon"><span class="dot jiwon"></span>지원</button>
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+      <div class="field">
+        <label for="fDate">날짜</label>
+        <input id="fDate" type="date" required>
+      </div>
+      <div class="field">
+        <label for="fTime">시간 (선택)</label>
+        <input id="fTime" type="time">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="fMemo">메모 · 장소 · 구글맵 링크 (선택)</label>
+      <input id="fMemo" type="text" maxlength="200" placeholder="예: 도쿄 프린스 호텔 또는 구글맵 링크">
+    </div>
+
+    <div class="sheet-actions">
+      <button type="button" class="btn-pill danger" id="btnDeleteEvent" style="margin-right:auto; display:none;">삭제</button>
+      <button type="button" class="btn-pill" id="btnCancelModal">취소</button>
+      <button type="submit" class="btn-pill primary">저장</button>
+    </div>
+  </form>
+</div>
+
+<!-- Settings Sheet -->
+<div class="backdrop" id="colorModal" role="dialog" aria-modal="true">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3 class="sheet-title">설정</h3>
+      <button type="button" class="icon-btn" id="btnCloseColors" aria-label="닫기">✕</button>
+    </div>
+    <div id="photoSettingsRow" class="field"></div>
+    <div id="themeRow" class="field"></div>
+    <div id="colorRows" style="display:grid; gap:14px;"></div>
+    <div class="sheet-actions">
+      <button type="button" class="btn-pill" id="btnResetColors" style="margin-right:auto;">기본값</button>
+      <button type="button" class="btn-pill primary" id="btnDoneColors">완료</button>
+    </div>
+  </div>
+</div>
+
+<!-- Photo Lightbox -->
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true">
+  <img id="lightboxImg" alt="확대 사진">
+  <div class="lightbox-actions">
+    <button type="button" class="btn-pill danger" id="btnDeletePhoto" style="background:rgba(255,255,255,0.12); color:#FF9B93; border-color:rgba(255,155,147,0.35);">이 사진 지우기</button>
+    <button type="button" class="btn-pill" id="btnCloseLightbox" style="background:rgba(255,255,255,0.16); color:#FFF; border-color:rgba(255,255,255,0.25);">닫기</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const SUPABASE_URL = "https://gfknrrwgcengzcztjfln.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_XzhAR_Wu4_esvflf9iDb3A_zYLQt97W";
+
+  const MONTHS_EN = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
+  ];
+  const DAYS_KO = ["일", "월", "화", "수", "목", "금", "토"];
+  const WHO_LABEL = { both: "같이", minjun: "민준", jiwon: "지원" };
+  const DEFAULT_COLORS = { both: "#C47B5B", minjun: "#4F7D63", jiwon: "#D49B4B" };
+  const SWATCHES = ["#C47B5B", "#E06D53", "#D49B4B", "#4F7D63", "#3B7A9E", "#7B68A8", "#C86B85", "#5C5550"];
+  const THEMES = {
+    linen: { name: "린넨 크림", bg: "#F7F3EC", surface: "#FFFDF9", surface2: "#EFE9DF", ink: "#2B2521", ink2: "#766B62", ink3: "#A69A8F", line: "#E6DDD1" },
+    snow: { name: "스노우 화이트", bg: "#F3F5F8", surface: "#FFFFFF", surface2: "#E9EDF2", ink: "#1F242B", ink2: "#68707A", ink3: "#9BA3AE", line: "#E1E6EC" },
+    blush: { name: "로즈 블러쉬", bg: "#F9EEF0", surface: "#FFF9FA", surface2: "#F2DFE3", ink: "#332125", ink2: "#7E6268", ink3: "#AE959A", line: "#EAD5DA" },
+    sage: { name: "세이지 민트", bg: "#ECF2EE", surface: "#FAFDFB", surface2: "#DFEAE3", ink: "#1E2C23", ink2: "#5F7266", ink3: "#90A397", line: "#D5E2DA" },
+    lavender: { name: "라벤더 미스트", bg: "#F0EDF7", surface: "#FCFAFF", surface2: "#E5DFF2", ink: "#252033", ink2: "#6A627E", ink3: "#9A92AE", line: "#DCD5EB" },
+    midnight: { name: "미드나잇 다크", bg: "#161412", surface: "#221E1B", surface2: "#2E2924", ink: "#F3ECE4", ink2: "#B8ACA0", ink3: "#7E7368", line: "#36302A" }
+  };
+
+  let eventsCache = [];
+  let photosCache = [];
+
+  const now = new Date();
+  const todayStr = toDateStr(now.getFullYear(), now.getMonth(), now.getDate());
+  let viewYear = now.getFullYear();
+  let viewMonth = now.getMonth();
+  let selectedDate = todayStr;
+  let activeFilter = "all";
+  let editingId = null;
+  let chosenWho = "both";
+  let activePhotoIdx = 0;
+
+  function toDateStr(y, m, d) {
+    return `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+
+  async function sbFetch(path, options = {}) {
+    const headers = {
+      "apikey": SUPABASE_KEY,
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    };
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { ...options, headers });
+    if (!res.ok) throw new Error(await res.text());
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  }
+
+  async function syncFromServer() {
+    try {
+      const [evts, pics] = await Promise.all([
+        sbFetch("couple_events?select=*&order=date.asc,time.asc"),
+        sbFetch("couple_photos?select=*&order=ts.desc")
+      ]);
+      eventsCache = (evts || []).sort((a, b) => (a.time || "99:99").localeCompare(b.time || "99:99"));
+      photosCache = pics || [];
+      renderAlbum();
+      renderCalendar();
+    } catch (err) {
+      console.error("Sync failed:", err);
+    }
+  }
+
+  function applyTheme() {
+    const tKey = localStorage.getItem("pref_bg_theme");
+    const root = document.documentElement;
+    if (tKey && THEMES[tKey]) {
+      const t = THEMES[tKey];
+      root.style.setProperty("--bg", t.bg);
+      root.style.setProperty("--surface", t.surface);
+      root.style.setProperty("--surface-2", t.surface2);
+      root.style.setProperty("--ink", t.ink);
+      root.style.setProperty("--ink-2", t.ink2);
+      root.style.setProperty("--ink-3", t.ink3);
+      root.style.setProperty("--line", t.line);
+    } else {
+      for (const p of ["--bg", "--surface", "--surface-2", "--ink", "--ink-2", "--ink-3", "--line"]) {
+        root.style.removeProperty(p);
+      }
+    }
+  }
+
+  function applyColors() {
+    for (const k of ["both", "minjun", "jiwon"]) {
+      const val = localStorage.getItem("pref_color_" + k) || DEFAULT_COLORS[k];
+      document.documentElement.style.setProperty("--" + k, val);
+    }
+  }
+
+  function renderAlbum() {
+    const stage = document.getElementById("albumStage");
+    const photos = photosCache;
+    stage.textContent = "";
+
+    if (photos.length === 0) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "album-empty";
+      const strong = document.createElement("strong");
+      strong.textContent = "우리 포토앨범";
+      const span = document.createElement("span");
+      span.textContent = "눌러서 커플 사진이나 인생네컷을 올려 보세요";
+      btn.appendChild(strong);
+      btn.appendChild(span);
+      btn.addEventListener("click", () => document.getElementById("photoInput").click());
+      stage.appendChild(btn);
+      return;
+    }
+
+    if (activePhotoIdx >= photos.length) activePhotoIdx = 0;
+    const fitMode = localStorage.getItem("pref_photo_fit") || "contain";
+    const layoutMode = localStorage.getItem("pref_photo_layout") || "swipe";
+
+    let track = null;
+    if (layoutMode === "grid" && photos.length > 1) {
+      const gridEl = document.createElement("div");
+      const showPhotos = photos.slice(0, 6);
+      gridEl.className = "album-grid " + (showPhotos.length === 2 ? "cols-2" : "cols-3");
+      showPhotos.forEach((photo) => {
+        const cell = document.createElement("div");
+        cell.className = "album-grid-item";
+        const img = document.createElement("img");
+        img.className = "album-img" + (fitMode === "cover" ? " cover" : "");
+        img.src = photo.src;
+        img.alt = "커플 사진";
+        img.addEventListener("click", () => openLightbox(photo));
+        cell.appendChild(img);
+        gridEl.appendChild(cell);
+      });
+      stage.appendChild(gridEl);
+    } else {
+      track = document.createElement("div");
+      track.className = "album-track";
+      photos.forEach((photo) => {
+        const slide = document.createElement("div");
+        slide.className = "album-slide";
+        const img = document.createElement("img");
+        img.className = "album-img" + (fitMode === "cover" ? " cover" : "");
+        img.src = photo.src;
+        img.alt = "커플 사진";
+        img.addEventListener("click", () => openLightbox(photo));
+        slide.appendChild(img);
+        track.appendChild(slide);
+      });
+      stage.appendChild(track);
+      if (activePhotoIdx > 0) {
+        requestAnimationFrame(() => track.scrollTo({ left: activePhotoIdx * track.clientWidth, behavior: "auto" }));
+      }
+    }
+
+    if (photos.length > 1 && layoutMode !== "grid") {
+      const overlay = document.createElement("div");
+      overlay.className = "album-overlay";
+      const dots = document.createElement("div");
+      dots.className = "album-dots";
+      const dotEls = [];
+      photos.forEach((_, idx) => {
+        const d = document.createElement("button");
+        d.type = "button";
+        d.className = "album-dot" + (idx === activePhotoIdx ? " active" : "");
+        d.addEventListener("click", (e) => {
+          e.stopPropagation();
+          activePhotoIdx = idx;
+          if (track) track.scrollTo({ left: idx * track.clientWidth, behavior: "smooth" });
+        });
+        dots.appendChild(d);
+        dotEls.push(d);
+      });
+      overlay.appendChild(dots);
+      stage.appendChild(overlay);
+      if (track) {
+        track.addEventListener("scroll", () => {
+          if (!track.clientWidth) return;
+          const idx = Math.round(track.scrollLeft / track.clientWidth);
+          if (idx !== activePhotoIdx && idx >= 0 && idx < photos.length) {
+            activePhotoIdx = idx;
+            dotEls.forEach((d, i) => d.classList.toggle("active", i === idx));
+          }
+        }, { passive: true });
+      }
+    }
+  }
+
+  function renderCalendar() {
+    document.getElementById("calMonth").textContent = MONTHS_EN[viewMonth];
+    document.getElementById("calYear").textContent = String(viewYear);
+
+    const grid = document.getElementById("daysGrid");
+    grid.textContent = "";
+
+    const events = eventsCache.filter(e => activeFilter === "all" || e.who === activeFilter);
+    const byDate = {};
+    for (const ev of events) {
+      if (!byDate[ev.date]) byDate[ev.date] = [];
+      byDate[ev.date].push(ev);
+    }
+
+    const firstDow = new Date(viewYear, viewMonth, 1).getDay();
+    const lastDate = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+    for (let i = 0; i < firstDow; i++) {
+      const empty = document.createElement("div");
+      empty.className = "day-cell empty";
+      grid.appendChild(empty);
+    }
+
+    for (let d = 1; d <= lastDate; d++) {
+      const ds = toDateStr(viewYear, viewMonth, d);
+      const dow = (firstDow + d - 1) % 7;
+      const cell = document.createElement("button");
+      cell.type = "button";
+      cell.className = "day-cell"
+        + (dow === 0 ? " sun" : "")
+        + (ds === todayStr ? " today" : "")
+        + (ds === selectedDate ? " selected" : "");
+
+      const num = document.createElement("span");
+      num.className = "day-num";
+      num.textContent = String(d);
+      cell.appendChild(num);
+
+      const dotsRow = document.createElement("div");
+      dotsRow.className = "dots-row";
+      (byDate[ds] || []).slice(0, 3).forEach(ev => {
+        const dot = document.createElement("span");
+        dot.className = "dot " + (ev.who || "both");
+        dotsRow.appendChild(dot);
+      });
+      cell.appendChild(dotsRow);
+
+      cell.addEventListener("click", () => {
+        selectedDate = ds;
+        renderCalendar();
+        openAgenda();
+      });
+      grid.appendChild(cell);
+    }
+  }
+
+  function openAgenda() {
+    const [y, m, d] = selectedDate.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    document.getElementById("agendaDate").textContent = `${m}월 ${d}일 ${DAYS_KO[dt.getDay()]}요일`;
+
+    const listEl = document.getElementById("eventList");
+    listEl.textContent = "";
+
+    const dayEvents = eventsCache.filter(e =>
+      e.date === selectedDate && (activeFilter === "all" || e.who === activeFilter)
+    );
+
+    if (dayEvents.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "agenda-empty";
+      empty.textContent = "등록된 일정이 없어요.";
+      listEl.appendChild(empty);
+    } else {
+      for (const ev of dayEvents) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "event-item";
+
+        const dot = document.createElement("span");
+        dot.className = "event-dot dot " + (ev.who || "both");
+        btn.appendChild(dot);
+
+        const body = document.createElement("div");
+        body.className = "event-body";
+
+        const title = document.createElement("div");
+        title.className = "event-title";
+        title.textContent = ev.title;
+        body.appendChild(title);
+
+        const meta = document.createElement("div");
+        meta.className = "event-meta";
+        const whoSpan = document.createElement("span");
+        whoSpan.textContent = WHO_LABEL[ev.who] || "같이";
+        meta.appendChild(whoSpan);
+        if (ev.time) {
+          const tSpan = document.createElement("span");
+          tSpan.textContent = ev.time;
+          meta.appendChild(tSpan);
+        }
+        if (ev.memo) {
+          const mSpan = document.createElement("span");
+          mSpan.textContent = ev.memo;
+          meta.appendChild(mSpan);
+        }
+        body.appendChild(meta);
+        btn.appendChild(body);
+        btn.addEventListener("click", () => { closeAgenda(); openModal(ev); });
+        listEl.appendChild(btn);
+      }
+    }
+    document.getElementById("agendaModal").classList.add("open");
+  }
+
+  function closeAgenda() { document.getElementById("agendaModal").classList.remove("open"); }
+
+  function exportDayIcs() {
+    const dayEvents = eventsCache.filter(e => e.date === selectedDate);
+    if (dayEvents.length === 0) return;
+    const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//MinjunJiwon//CoupleCalendar//KO"];
+    for (const ev of dayEvents) {
+      const ymd = ev.date.replace(/-/g, "");
+      const hm = (ev.time || "09:00").replace(":", "") + "00";
+      lines.push("BEGIN:VEVENT");
+      lines.push(`UID:${ev.id}@couple-calendar`);
+      lines.push(`DTSTART;TZID=Asia/Seoul:${ymd}T${hm}`);
+      lines.push(`SUMMARY:${ev.title}`);
+      if (ev.memo) lines.push(`DESCRIPTION:${ev.memo}`);
+      lines.push("END:VEVENT");
+    }
+    lines.push("END:VCALENDAR");
+    const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `schedule-${selectedDate}.ics`;
+    a.click();
+  }
+
+  function openModal(ev = null) {
+    editingId = ev ? ev.id : null;
+    document.getElementById("sheetTitle").textContent = ev ? "일정 수정" : "새 일정 추가";
+    document.getElementById("fTitle").value = ev ? ev.title : "";
+    document.getElementById("fDate").value = ev ? ev.date : selectedDate;
+    document.getElementById("fTime").value = ev && ev.time ? ev.time : "";
+    document.getElementById("fMemo").value = ev && ev.memo ? ev.memo : "";
+    setWho(ev ? (ev.who || "both") : "both");
+    document.getElementById("btnDeleteEvent").style.display = ev ? "inline-flex" : "none";
+    document.getElementById("eventModal").classList.add("open");
+  }
+
+  function closeModal() { document.getElementById("eventModal").classList.remove("open"); editingId = null; }
+
+  function setWho(who) {
+    chosenWho = who;
+    document.querySelectorAll("#whoGroup .who-btn").forEach(b => b.classList.toggle("active", b.dataset.who === who));
+  }
+
+  function renderColorSheet() {
+    const photoWrap = document.getElementById("photoSettingsRow");
+    photoWrap.textContent = "";
+    const photoLbl = document.createElement("label");
+    photoLbl.textContent = "포토앨범";
+    photoWrap.appendChild(photoLbl);
+
+    const photoGrid = document.createElement("div");
+    photoGrid.style.cssText = "display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;";
+
+    const addP = document.createElement("button");
+    addP.type = "button"; addP.className = "who-btn"; addP.style.fontSize = "13px";
+    addP.textContent = "+ 사진 추가";
+    addP.addEventListener("click", () => document.getElementById("photoInput").click());
+    photoGrid.appendChild(addP);
+
+    const curLayout = localStorage.getItem("pref_photo_layout") || "swipe";
+    const layBtn = document.createElement("button");
+    layBtn.type = "button"; layBtn.className = "who-btn" + (curLayout === "grid" ? " active" : "");
+    layBtn.style.fontSize = "13px";
+    layBtn.textContent = curLayout === "grid" ? "나란히 보기" : "한장씩 스와이프";
+    layBtn.addEventListener("click", () => {
+      localStorage.setItem("pref_photo_layout", curLayout === "grid" ? "swipe" : "grid");
+      renderAlbum(); renderColorSheet();
+    });
+    photoGrid.appendChild(layBtn);
+
+    const curFit = localStorage.getItem("pref_photo_fit") || "contain";
+    const fitB = document.createElement("button");
+    fitB.type = "button"; fitB.className = "who-btn" + (curFit === "cover" ? " active" : "");
+    fitB.style.fontSize = "13px";
+    fitB.textContent = curFit === "cover" ? "꽉 채우기" : "전체 보기";
+    fitB.addEventListener("click", () => {
+      localStorage.setItem("pref_photo_fit", curFit === "cover" ? "contain" : "cover");
+      renderAlbum(); renderColorSheet();
+    });
+    photoGrid.appendChild(fitB);
+    photoWrap.appendChild(photoGrid);
+
+    const themeWrap = document.getElementById("themeRow");
+    themeWrap.textContent = "";
+    const themeLbl = document.createElement("label");
+    themeLbl.textContent = "바깥 배경 테마";
+    themeWrap.appendChild(themeLbl);
+
+    const themeGrid = document.createElement("div");
+    themeGrid.style.cssText = "display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;";
+    const currentTheme = localStorage.getItem("pref_bg_theme") || "linen";
+    for (const [key, t] of Object.entries(THEMES)) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "who-btn" + (currentTheme === key ? " active" : "");
+      btn.style.cssText = "font-size:12px; padding:0 6px;";
+      const dot = document.createElement("span");
+      dot.style.cssText = `width:12px; height:12px; border-radius:50%; background:${t.bg}; border:1px solid var(--ink-3); flex-shrink:0;`;
+      btn.appendChild(dot);
+      btn.appendChild(document.createTextNode(t.name));
+      btn.addEventListener("click", () => {
+        localStorage.setItem("pref_bg_theme", key);
+        applyTheme(); renderColorSheet();
+      });
+      themeGrid.appendChild(btn);
+    }
+    themeWrap.appendChild(themeGrid);
+
+    const wrap = document.getElementById("colorRows");
+    wrap.textContent = "";
+    for (const k of ["both", "minjun", "jiwon"]) {
+      const current = localStorage.getItem("pref_color_" + k) || DEFAULT_COLORS[k];
+      const row = document.createElement("div");
+      row.className = "field";
+      const labelRow = document.createElement("div");
+      labelRow.style.cssText = "display:flex; align-items:center; justify-content:space-between;";
+      const lbl = document.createElement("label");
+      lbl.textContent = WHO_LABEL[k];
+      labelRow.appendChild(lbl);
+
+      const picker = document.createElement("input");
+      picker.type = "color"; picker.value = current;
+      picker.style.cssText = "width:34px; height:28px; padding:0; border:none; background:none; cursor:pointer;";
+      picker.addEventListener("input", () => {
+        localStorage.setItem("pref_color_" + k, picker.value);
+        applyColors(); renderColorSheet();
+      });
+      labelRow.appendChild(picker);
+      row.appendChild(labelRow);
+
+      const swRow = document.createElement("div");
+      swRow.style.cssText = "display:flex; gap:8px; flex-wrap:wrap;";
+      for (const hex of SWATCHES) {
+        const sw = document.createElement("button");
+        sw.type = "button";
+        sw.style.cssText = `width:30px; height:30px; border-radius:50%; border:${current.toLowerCase() === hex.toLowerCase() ? "2.5px solid var(--ink)" : "1px solid var(--line)"}; background:${hex}; cursor:pointer; padding:0;`;
+        sw.addEventListener("click", () => {
+          localStorage.setItem("pref_color_" + k, hex);
+          applyColors(); renderColorSheet();
+        });
+        swRow.appendChild(sw);
+      }
+      row.appendChild(swRow);
+      wrap.appendChild(row);
+    }
+  }
+
+  function openLightbox(photo) {
+    const lb = document.getElementById("lightbox");
+    document.getElementById("lightboxImg").src = photo.src;
+    lb.dataset.photoId = photo.id;
+    lb.classList.add("open");
+  }
+
+  function compressImage(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxDim = 900;
+          let w = img.width, h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) { h = Math.round(h * maxDim / w); w = maxDim; }
+            else { w = Math.round(w * maxDim / h); h = maxDim; }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = w; canvas.height = h;
+          canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL("image/jpeg", 0.76));
+        };
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  document.getElementById("btnPrevMonth").addEventListener("click", () => {
+    viewMonth--; if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+    renderCalendar();
+  });
+  document.getElementById("btnNextMonth").addEventListener("click", () => {
+    viewMonth++; if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+    renderCalendar();
+  });
+  document.getElementById("btnToday").addEventListener("click", () => {
+    viewYear = now.getFullYear(); viewMonth = now.getMonth(); selectedDate = todayStr;
+    renderCalendar();
+  });
+
+  document.querySelectorAll("#filterRow .filter-chip").forEach(chip => {
+    chip.addEventListener("click", () => {
+      activeFilter = chip.dataset.filter;
+      document.querySelectorAll("#filterRow .filter-chip").forEach(c => c.classList.toggle("active", c === chip));
+      renderCalendar();
+    });
+  });
+
+  document.getElementById("btnCloseAgenda").addEventListener("click", closeAgenda);
+  document.getElementById("agendaModal").addEventListener("click", (e) => { if (e.target.id === "agendaModal") closeAgenda(); });
+  document.getElementById("btnAddOnDay").addEventListener("click", () => { closeAgenda(); openModal(null); });
+  document.getElementById("btnExportIcs").addEventListener("click", exportDayIcs);
+
+  document.getElementById("btnAddEvent").addEventListener("click", () => openModal(null));
+  document.getElementById("btnCloseModal").addEventListener("click", closeModal);
+  document.getElementById("btnCancelModal").addEventListener("click", closeModal);
+  document.getElementById("eventModal").addEventListener("click", (e) => { if (e.target.id === "eventModal") closeModal(); });
+
+  document.querySelectorAll("#whoGroup .who-btn").forEach(b => b.addEventListener("click", () => setWho(b.dataset.who)));
+
+  document.getElementById("eventForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = document.getElementById("fTitle").value.trim();
+    const date = document.getElementById("fDate").value;
+    const time = document.getElementById("fTime").value;
+    const memo = document.getElementById("fMemo").value.trim();
+    if (!title || !date) return;
+
+    const id = editingId || ("evt_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6));
+    const payload = { id, title, date, time, memo, who: chosenWho };
+    await sbFetch("couple_events", {
+      method: "POST",
+      headers: { "Prefer": "resolution=merge-duplicates" },
+      body: JSON.stringify(payload)
+    });
+    selectedDate = date;
+    const [y, m] = date.split("-").map(Number);
+    viewYear = y; viewMonth = m - 1;
+    closeModal();
+    await syncFromServer();
+  });
+
+  document.getElementById("btnDeleteEvent").addEventListener("click", async () => {
+    if (!editingId) return;
+    await sbFetch(`couple_events?id=eq.${encodeURIComponent(editingId)}`, { method: "DELETE" });
+    closeModal();
+    await syncFromServer();
+  });
+
+  document.getElementById("photoInput").addEventListener("change", async (e) => {
+    const files = Array.from(e.target.files || []);
+    for (const file of files.slice(0, 10)) {
+      try {
+        const src = await compressImage(file);
+        const id = "pic_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+        await sbFetch("couple_photos", {
+          method: "POST",
+          body: JSON.stringify({ id, src, ts: Date.now() })
+        });
+      } catch (err) { console.error(err); }
+    }
+    e.target.value = "";
+    activePhotoIdx = 0;
+    await syncFromServer();
+  });
+
+  document.getElementById("btnCloseLightbox").addEventListener("click", () => document.getElementById("lightbox").classList.remove("open"));
+  document.getElementById("btnDeletePhoto").addEventListener("click", async () => {
+    const id = document.getElementById("lightbox").dataset.photoId;
+    if (id) await sbFetch(`couple_photos?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
+    document.getElementById("lightbox").classList.remove("open");
+    activePhotoIdx = 0;
+    await syncFromServer();
+  });
+
+  document.getElementById("btnColors").addEventListener("click", () => {
+    renderColorSheet();
+    document.getElementById("colorModal").classList.add("open");
+  });
+  document.getElementById("btnCloseColors").addEventListener("click", () => document.getElementById("colorModal").classList.remove("open"));
+  document.getElementById("btnDoneColors").addEventListener("click", () => document.getElementById("colorModal").classList.remove("open"));
+  document.getElementById("colorModal").addEventListener("click", (e) => { if (e.target.id === "colorModal") document.getElementById("colorModal").classList.remove("open"); });
+  document.getElementById("btnResetColors").addEventListener("click", () => {
+    localStorage.removeItem("pref_bg_theme");
+    for (const k of ["both", "minjun", "jiwon"]) localStorage.removeItem("pref_color_" + k);
+    applyTheme(); applyColors(); renderColorSheet();
+  });
+
+  applyTheme();
+  applyColors();
+  renderAlbum();
+  renderCalendar();
+  syncFromServer();
+  setInterval(syncFromServer, 12000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncFromServer(); });
+})();
+</script>
+</body>
+</html>
