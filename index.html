@@ -792,35 +792,41 @@
     photoWrap.appendChild(photoLbl);
 
     const photoGrid = document.createElement("div");
-    photoGrid.style.cssText = "display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;";
+    photoGrid.style.cssText = "display:grid; grid-template-columns:1fr 1fr; gap:8px;";
 
     const addP = document.createElement("button");
-    addP.type = "button"; addP.className = "who-btn"; addP.style.fontSize = "13px";
+    addP.type = "button"; addP.className = "who-btn"; addP.style.cssText = "font-size:13px; grid-column:span 2;";
     addP.textContent = "+ 사진 추가";
     addP.addEventListener("click", () => document.getElementById("photoInput").click());
     photoGrid.appendChild(addP);
 
     const curLayout = localStorage.getItem("pref_photo_layout") || "swipe";
-    const layBtn = document.createElement("button");
-    layBtn.type = "button"; layBtn.className = "who-btn" + (curLayout === "grid" ? " active" : "");
-    layBtn.style.fontSize = "13px";
-    layBtn.textContent = curLayout === "grid" ? "나란히 보기" : "한장씩 스와이프";
-    layBtn.addEventListener("click", () => {
-      localStorage.setItem("pref_photo_layout", curLayout === "grid" ? "swipe" : "grid");
-      renderAlbum(); renderColorSheet();
-    });
-    photoGrid.appendChild(layBtn);
+    for (const [val, label] of [["swipe", "한장씩 스와이프"], ["grid", "나란히 보기"]]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "who-btn" + (curLayout === val ? " active" : "");
+      b.style.fontSize = "13px";
+      b.textContent = label;
+      b.addEventListener("click", () => {
+        localStorage.setItem("pref_photo_layout", val);
+        renderAlbum(); renderColorSheet();
+      });
+      photoGrid.appendChild(b);
+    }
 
     const curFit = localStorage.getItem("pref_photo_fit") || "contain";
-    const fitB = document.createElement("button");
-    fitB.type = "button"; fitB.className = "who-btn" + (curFit === "cover" ? " active" : "");
-    fitB.style.fontSize = "13px";
-    fitB.textContent = curFit === "cover" ? "꽉 채우기" : "전체 보기";
-    fitB.addEventListener("click", () => {
-      localStorage.setItem("pref_photo_fit", curFit === "cover" ? "contain" : "cover");
-      renderAlbum(); renderColorSheet();
-    });
-    photoGrid.appendChild(fitB);
+    for (const [val, label] of [["contain", "전체 보기"], ["cover", "꽉 채우기"]]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "who-btn" + (curFit === val ? " active" : "");
+      b.style.fontSize = "13px";
+      b.textContent = label;
+      b.addEventListener("click", () => {
+        localStorage.setItem("pref_photo_fit", val);
+        renderAlbum(); renderColorSheet();
+      });
+      photoGrid.appendChild(b);
+    }
     photoWrap.appendChild(photoGrid);
 
     const syncWrap = document.getElementById("calSyncRow");
