@@ -247,7 +247,14 @@
   .event-dot { width: 9px; height: 9px; border-radius: 50%; margin-top: 6px; flex-shrink: 0; }
   .event-body { flex: 1; min-width: 0; }
   .event-title { font-size: 15px; font-weight: 600; color: var(--ink); word-break: keep-all; }
-  .event-meta { font-size: 13px; color: var(--ink-2); margin-top: 2px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .event-meta { font-size: 13px; color: var(--ink-2); margin-top: 2px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .event-map-link {
+    display: inline-flex; align-items: center; gap: 3px;
+    min-height: 24px; padding: 0 8px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+    font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap;
+  }
+  .event-map-link:active { transform: scale(0.96); background: var(--surface-2); }
   .agenda-empty { padding: 18px 8px; text-align: center; color: var(--ink-2); font-size: 14px; }
 
   .field { display: grid; gap: 6px; }
@@ -257,6 +264,16 @@
     border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink);
     font: inherit; font-size: 15px;
   }
+
+  .field-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .map-open-link {
+    display: inline-flex; align-items: center; gap: 4px;
+    min-height: 30px; padding: 0 10px; border-radius: 999px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+    font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; flex-shrink: 0;
+  }
+  .map-open-link:active { transform: scale(0.96); background: var(--surface-2); }
+  .field-hint { font-size: 11.5px; color: var(--ink-3); line-height: 1.35; }
 
   .who-group { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .who-btn {
@@ -367,8 +384,12 @@
     </div>
 
     <div class="field">
-      <label for="fMemo">메모 · 장소 · 구글맵 링크 (선택)</label>
+      <div class="field-label-row">
+        <label for="fMemo">메모 · 장소 · 구글맵 링크 (선택)</label>
+        <a id="btnOpenMap" class="map-open-link" href="https://maps.google.com/" target="_blank" rel="noopener noreferrer">🗺️ 구글맵 열기</a>
+      </div>
       <input id="fMemo" type="text" maxlength="200" placeholder="예: 도쿄 프린스 호텔 또는 구글맵 링크">
+      <div class="field-hint">링크를 붙여 넣으면 그 링크를 바로 열고, 비어 있으면 장소·일정 이름으로 구글맵을 검색해요.</div>
     </div>
 
     <div class="sheet-actions">
@@ -444,6 +465,29 @@
 
   function toDateStr(y, m, d) {
     return `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+
+  function extractMapUrl(text) {
+    const m = String(text || "").match(/https?:\/\/[^\s]+/i);
+    return m ? m[0].replace(/[.,;:!?)\]]+$/, "") : "";
+  }
+
+  function buildMapHref(memo, title) {
+    const memoText = String(memo || "").trim();
+    const url = extractMapUrl(memoText);
+    if (url) return url;
+    const query = memoText || String(title || "").trim();
+    if (query) return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query);
+    return "https://maps.google.com/";
+  }
+
+  function updateMapLink() {
+    const a = document.getElementById("btnOpenMap");
+    if (!a) return;
+    a.href = buildMapHref(
+      document.getElementById("fMemo").value,
+      document.getElementById("fTitle").value
+    );
   }
 
   async function sbFetch(path, options = {}) {
@@ -668,13 +712,19 @@
       listEl.appendChild(empty);
     } else {
       for (const ev of dayEvents) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "event-item";
+        const item = document.createElement("div");
+        item.className = "event-item";
+        item.setAttribute("role", "button");
+        item.tabIndex = 0;
+        const openItem = () => { closeAgenda(); openModal(ev); };
+        item.addEventListener("click", openItem);
+        item.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openItem(); }
+        });
 
         const dot = document.createElement("span");
         dot.className = "event-dot dot " + (ev.who || "both");
-        btn.appendChild(dot);
+        item.appendChild(dot);
 
         const body = document.createElement("div");
         body.className = "event-body";
@@ -699,10 +749,17 @@
           mSpan.textContent = ev.memo;
           meta.appendChild(mSpan);
         }
+        const mapA = document.createElement("a");
+        mapA.href = buildMapHref(ev.memo, ev.title);
+        mapA.target = "_blank";
+        mapA.rel = "noopener noreferrer";
+        mapA.className = "event-map-link";
+        mapA.textContent = "📍 구글맵";
+        mapA.addEventListener("click", (e) => e.stopPropagation());
+        meta.appendChild(mapA);
         body.appendChild(meta);
-        btn.appendChild(body);
-        btn.addEventListener("click", () => { closeAgenda(); openModal(ev); });
-        listEl.appendChild(btn);
+        item.appendChild(body);
+        listEl.appendChild(item);
       }
     }
     document.getElementById("agendaModal").classList.add("open");
@@ -772,6 +829,7 @@
     document.getElementById("fDate").value = ev ? ev.date : selectedDate;
     document.getElementById("fTime").value = ev && ev.time ? ev.time : "";
     document.getElementById("fMemo").value = ev && ev.memo ? ev.memo : "";
+    updateMapLink();
     setWho(ev ? (ev.who || "both") : "both");
     document.getElementById("btnDeleteEvent").style.display = ev ? "inline-flex" : "none";
     document.getElementById("eventModal").classList.add("open");
@@ -980,6 +1038,9 @@
   document.getElementById("eventModal").addEventListener("click", (e) => { if (e.target.id === "eventModal") closeModal(); });
 
   document.querySelectorAll("#whoGroup .who-btn").forEach(b => b.addEventListener("click", () => setWho(b.dataset.who)));
+  document.getElementById("fTitle").addEventListener("input", updateMapLink);
+  document.getElementById("fMemo").addEventListener("input", updateMapLink);
+  document.getElementById("btnOpenMap").addEventListener("click", updateMapLink);
 
   document.getElementById("eventForm").addEventListener("submit", async (e) => {
     e.preventDefault();
