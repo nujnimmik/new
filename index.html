@@ -476,7 +476,8 @@
     const memoText = String(memo || "").trim();
     const url = extractMapUrl(memoText);
     if (url) return url;
-    const query = memoText || String(title || "").trim();
+    const place = memoText ? (memoText.split(" · ")[0].trim() || memoText) : "";
+    const query = place || String(title || "").trim();
     if (query) return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query);
     return "https://maps.google.com/";
   }
